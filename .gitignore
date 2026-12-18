@@ -1,0 +1,22 @@
+**/venv/
+**/.venv/
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.env
+*.pyc
+.DS_Store
+
+# Environment and secrets
+.env.*
+!.env.example
+**/credentials.json
+**/token.json
+*.pem
+*.key
+
+# Local databases and runtime files
+*.db
+*.sqlite
+*.sqlite3
+instance/

@@ -1,0 +1,15 @@
+AI OFFICE WORKER - START HERE
+
+1. Extract this ZIP.
+2. Read README.md.
+3. Install PostgreSQL, Python 3.10+ and Node.js 20+.
+4. Create PostgreSQL database: ai_office_worker
+5. Configure backend/.env using backend/.env.example.
+6. Start backend: uvicorn app.main:app --reload (from backend folder)
+7. In a second terminal, go to frontend folder:
+   npm install
+   npm run dev
+8. Open http://localhost:5173 and create an account.
+
+Note: Gmail and Google Calendar real account synchronization require OAuth credentials.
+Groq AI requires a Groq API key in backend/.env.
