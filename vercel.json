@@ -18,6 +18,12 @@
       }
     },
     {
+      "source": "/auth/google/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "frontend"
