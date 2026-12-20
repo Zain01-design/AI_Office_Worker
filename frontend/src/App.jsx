@@ -27,6 +27,37 @@ const today = () => {
 
 const formatPrice = price => Number(price||0).toLocaleString('en-PK');
 
+const safeText = (value, fallback='') => {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (Array.isArray(value)) {
+    return value.map(item => safeText(item)).filter(Boolean).join(', ');
+  }
+  if (typeof value === 'object') {
+    return value.name || value.email || value.username || value.title || fallback;
+  }
+  return fallback;
+};
+
+const formatParticipants = participants => {
+  if (!participants) return 'No participants added';
+
+  if (typeof participants === 'string') return participants;
+
+  if (Array.isArray(participants)) {
+    return participants.map((person, index) => {
+      if (typeof person === 'string') return person;
+      return safeText(person, `Participant ${index + 1}`);
+    }).join(', ');
+  }
+
+  if (typeof participants === 'object') {
+    return safeText(participants, 'Participants added');
+  }
+
+  return String(participants);
+};
+
 export default function App(){
   const [user,setUser]=useState(null);
   const [page,setPage]=useState('dashboard');
@@ -129,7 +160,10 @@ export default function App(){
       }
 
       if(p==='meetings'){
-        setData({meetings:await api('/api/meetings')});
+        const meetings=await api('/api/meetings');
+        setData({
+          meetings: Array.isArray(meetings) ? meetings : []
+        });
       }
 
       if(p==='emails'){
@@ -692,44 +726,20 @@ export default function App(){
 
         {page==='dashboard'&&<>
           <section className="stats">
-            <Stat
-              label="Total tasks"
-              value={data.total_tasks??'—'}
-              icon={<CheckSquare/>}
-            />
-            <Stat
-              label="Completed"
-              value={data.completed_tasks??'—'}
-              icon={<Check/>}
-            />
-            <Stat
-              label="Pending tasks"
-              value={data.pending_tasks??'—'}
-              icon={<Clock/>}
-            />
-            <Stat
-              label="Upcoming meetings"
-              value={data.upcoming_meetings??'—'}
-              icon={<CalendarDays/>}
-            />
+            <Stat label="Total tasks" value={data.total_tasks??'—'} icon={<CheckSquare/>}/>
+            <Stat label="Completed" value={data.completed_tasks??'—'} icon={<Check/>}/>
+            <Stat label="Pending tasks" value={data.pending_tasks??'—'} icon={<Clock/>}/>
+            <Stat label="Upcoming meetings" value={data.upcoming_meetings??'—'} icon={<CalendarDays/>}/>
           </section>
 
           <section className="panel subscription-overview">
             <div className="panel-head">
               <div>
-                <h3>
-                  <Crown size={18} className="inline-icon"/>
-                  Your subscription
-                </h3>
-                <p className="muted">
-                  Current workspace plan and usage
-                </p>
+                <h3><Crown size={18} className="inline-icon"/> Your subscription</h3>
+                <p className="muted">Current workspace plan and usage</p>
               </div>
 
-              <button
-                className="textbtn"
-                onClick={()=>loadPage('subscription')}
-              >
+              <button className="textbtn" onClick={()=>loadPage('subscription')}>
                 Manage plan →
               </button>
             </div>
@@ -738,25 +748,16 @@ export default function App(){
               <div>
                 <span className="muted">Current plan</span>
                 <h2>{currentPlanName}</h2>
-                <span className="tag green">
-                  {subscription?.status||'active'}
-                </span>
+                <span className="tag green">{subscription?.status||'active'}</span>
               </div>
 
               <div className="usage-item">
                 <div className="usage-label">
                   <span>AI requests</span>
-                  <b>
-                    {subscription?.ai_requests_used??0} / {subscription?.ai_limit??10}
-                  </b>
+                  <b>{subscription?.ai_requests_used??0} / {subscription?.ai_limit??10}</b>
                 </div>
-                <UsageBar
-                  used={subscription?.ai_requests_used||0}
-                  limit={subscription?.ai_limit||10}
-                />
-                <small className="muted">
-                  {subscription?.ai_remaining??10} requests remaining this month
-                </small>
+                <UsageBar used={subscription?.ai_requests_used||0} limit={subscription?.ai_limit||10}/>
+                <small className="muted">{subscription?.ai_remaining??10} requests remaining this month</small>
               </div>
             </div>
           </section>
@@ -768,23 +769,12 @@ export default function App(){
                   <h3>Recent tasks</h3>
                   <p className="muted">Your latest work items</p>
                 </div>
-
-                <button
-                  className="textbtn"
-                  onClick={()=>loadPage('tasks')}
-                >
-                  View all →
-                </button>
+                <button className="textbtn" onClick={()=>loadPage('tasks')}>View all →</button>
               </div>
 
               {(data.recent_tasks||[]).length
                 ?data.recent_tasks.map(t=>
-                  <TaskRow
-                    key={t.id}
-                    task={t}
-                    onToggle={toggleTask}
-                    onDelete={deleteTask}
-                  />
+                  <TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={deleteTask}/>
                 )
                 :<Empty text="No tasks yet. Create your first task."/>
               }
@@ -796,24 +786,16 @@ export default function App(){
                   <h3>Upcoming meetings</h3>
                   <p className="muted">Your scheduled appointments</p>
                 </div>
-
-                <button
-                  className="textbtn"
-                  onClick={()=>loadPage('meetings')}
-                >
-                  View all →
-                </button>
+                <button className="textbtn" onClick={()=>loadPage('meetings')}>View all →</button>
               </div>
 
               {(data.upcoming||[]).length
                 ?data.upcoming.map(m=>(
                   <div className="meeting-row" key={m.id}>
-                    <div className="mini-icon">
-                      <CalendarDays/>
-                    </div>
+                    <div className="mini-icon"><CalendarDays/></div>
                     <div>
-                      <b>{m.title}</b>
-                      <small>{new Date(m.starts_at).toLocaleString()}</small>
+                      <b>{safeText(m.title,'Untitled meeting')}</b>
+                      <small>{m.starts_at ? new Date(m.starts_at).toLocaleString() : 'Date not set'}</small>
                     </div>
                   </div>
                 ))
@@ -828,13 +810,7 @@ export default function App(){
                 <h3>Recent Emails</h3>
                 <p className="muted">Your latest messages from Gmail</p>
               </div>
-
-              <button
-                className="textbtn"
-                onClick={()=>loadPage('emails')}
-              >
-                View all →
-              </button>
+              <button className="textbtn" onClick={()=>loadPage('emails')}>View all →</button>
             </div>
 
             {!data.gmailStatus?.connected
@@ -844,17 +820,13 @@ export default function App(){
                   <div className="email-card" key={email.id}>
                     <div className="email-heading">
                       <div className="mini-icon"><Mail/></div>
-
                       <div className="grow">
-                        <b>{email.subject||'(No subject)'}</b>
-                        <small>From: {email.sender||'Unknown sender'}</small>
-                        <small>{email.date||''}</small>
+                        <b>{safeText(email.subject,'(No subject)')}</b>
+                        <small>From: {safeText(email.sender,'Unknown sender')}</small>
+                        <small>{safeText(email.date)}</small>
                       </div>
                     </div>
-
-                    <p className="email-snippet">
-                      {email.snippet||email.body||'No message preview available.'}
-                    </p>
+                    <p className="email-snippet">{safeText(email.snippet||email.body,'No message preview available.')}</p>
                   </div>
                 ))
                 :<Empty text="No recent emails found."/>
@@ -863,20 +835,11 @@ export default function App(){
 
           <section className="panel">
             <h3>Quick actions</h3>
-
             <div className="quick">
-              <button onClick={()=>loadPage('assistant')}>
-                <Sparkles/>Ask AI Assistant
-              </button>
-              <button onClick={()=>loadPage('emails')}>
-                <Mail/>Draft an email
-              </button>
-              <button onClick={()=>loadPage('meetings')}>
-                <CalendarDays/>Schedule meetings
-              </button>
-              <button onClick={()=>loadPage('tasks')}>
-                <CheckSquare/>Manage tasks
-              </button>
+              <button onClick={()=>loadPage('assistant')}><Sparkles/>Ask AI Assistant</button>
+              <button onClick={()=>loadPage('emails')}><Mail/>Draft an email</button>
+              <button onClick={()=>loadPage('meetings')}><CalendarDays/>Schedule meetings</button>
+              <button onClick={()=>loadPage('tasks')}><CheckSquare/>Manage tasks</button>
             </div>
           </section>
         </>}
@@ -904,61 +867,28 @@ export default function App(){
                     :`${subscription?.tasks_used??0} of ${subscription?.task_limit??20} tasks used on your plan.`}
                 </p>
               </div>
-
               {subscription?.task_limit!==null&&
-                <span className="tag">
-                  {subscription?.tasks_used??0}/{subscription?.task_limit??20}
-                </span>
+                <span className="tag">{subscription?.tasks_used??0}/{subscription?.task_limit??20}</span>
               }
             </div>
 
             <form className="form-grid" onSubmit={createTask}>
-              <input
-                required
-                placeholder="Task title"
-                value={task.title}
-                onChange={e=>setTask({...task,title:e.target.value})}
-              />
-
-              <select
-                value={task.priority}
-                onChange={e=>setTask({...task,priority:e.target.value})}
-              >
+              <input required placeholder="Task title" value={task.title} onChange={e=>setTask({...task,title:e.target.value})}/>
+              <select value={task.priority} onChange={e=>setTask({...task,priority:e.target.value})}>
                 <option>High</option>
                 <option>Medium</option>
                 <option>Low</option>
               </select>
-
-              <input
-                type="date"
-                value={task.due_date}
-                onChange={e=>setTask({...task,due_date:e.target.value})}
-              />
-
-              <input
-                placeholder="Description (optional)"
-                value={task.description}
-                onChange={e=>setTask({...task,description:e.target.value})}
-              />
-
-              <button className="primary">
-                <Plus size={16}/> Add task
-              </button>
+              <input type="date" value={task.due_date} onChange={e=>setTask({...task,due_date:e.target.value})}/>
+              <input placeholder="Description (optional)" value={task.description} onChange={e=>setTask({...task,description:e.target.value})}/>
+              <button className="primary"><Plus size={16}/> Add task</button>
             </form>
           </section>
 
           <section className="panel">
             <h3>All tasks</h3>
-
             {(data.tasks||[]).length
-              ?data.tasks.map(t=>
-                <TaskRow
-                  key={t.id}
-                  task={t}
-                  onToggle={toggleTask}
-                  onDelete={deleteTask}
-                />
-              )
+              ?data.tasks.map(t=><TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={deleteTask}/>)
               :<Empty text="No tasks found."/>
             }
           </section>
@@ -969,33 +899,20 @@ export default function App(){
             <div className="panel-head">
               <div>
                 <h3>What can I help you with?</h3>
-                <p className="muted">
-                  Generate professional office content with AI.
-                </p>
+                <p className="muted">Generate professional office content with AI.</p>
               </div>
-
               <span className="tag">AI ASSISTANT</span>
             </div>
 
             <div className="usage-mini">
               <Zap size={16}/>
-              <span>
-                Monthly usage: <b>{subscription?.ai_requests_used??0}</b> / {subscription?.ai_limit??10}
-              </span>
-              <button
-                className="textbtn"
-                onClick={()=>loadPage('subscription')}
-              >
-                Upgrade
-              </button>
+              <span>Monthly usage: <b>{subscription?.ai_requests_used??0}</b> / {subscription?.ai_limit??10}</span>
+              <button className="textbtn" onClick={()=>loadPage('subscription')}>Upgrade</button>
             </div>
 
             <label className="field-label">
               Task type
-              <select
-                value={aiType}
-                onChange={e=>setAiType(e.target.value)}
-              >
+              <select value={aiType} onChange={e=>setAiType(e.target.value)}>
                 <option>General office assistance</option>
                 <option>Write a professional email</option>
                 <option>Create a meeting agenda</option>
@@ -1006,43 +923,25 @@ export default function App(){
 
             <label className="field-label">
               Your instruction
-              <textarea
-                rows="5"
-                value={aiPrompt}
-                onChange={e=>setAiPrompt(e.target.value)}
-                placeholder="Example: Write an email to my manager requesting a meeting tomorrow."
-              />
+              <textarea rows="5" value={aiPrompt} onChange={e=>setAiPrompt(e.target.value)} placeholder="Example: Write an email to my manager requesting a meeting tomorrow."/>
             </label>
 
-            <button
-              className="primary"
-              disabled={busy||!aiPrompt.trim()}
-              onClick={askAI}
-            >
-              <Sparkles size={16}/>
-              {busy?'Generating…':'Generate response'}
+            <button className="primary" disabled={busy||!aiPrompt.trim()} onClick={askAI}>
+              <Sparkles size={16}/>{busy?'Generating…':'Generate response'}
             </button>
           </section>
 
           <section className="panel">
             <div className="panel-head">
               <h3>Assistant response</h3>
-
-              <button
-                className="secondary"
-                disabled={!answer}
-                onClick={()=>{
-                  navigator.clipboard?.writeText(answer);
-                  notify('Copied to clipboard');
-                }}
-              >
+              <button className="secondary" disabled={!answer} onClick={()=>{
+                navigator.clipboard?.writeText(answer);
+                notify('Copied to clipboard');
+              }}>
                 <Copy size={15}/> Copy
               </button>
             </div>
-
-            <div className="response">
-              {answer||'Your AI response will appear here.'}
-            </div>
+            <div className="response">{answer||'Your AI response will appear here.'}</div>
           </section>
         </>}
 
@@ -1053,48 +952,23 @@ export default function App(){
                 <div className="panel-head">
                   <div>
                     <h3>Gmail Connected</h3>
-                    <p className="muted">
-                      <span className="online"/> Connected account: {data.gmailStatus.email}
-                    </p>
+                    <p className="muted"><span className="online"/> Connected account: {safeText(data.gmailStatus.email)}</p>
                   </div>
-
                   <div className="quick">
-                    <button
-                      className="secondary"
-                      onClick={()=>loadPage('emails')}
-                    >
-                      <RefreshCw size={15}/> Refresh Inbox
-                    </button>
-
-                    <button
-                      className="secondary"
-                      disabled={disconnectLoading}
-                      onClick={disconnectGmail}
-                    >
-                      <LogOut size={15}/>
-                      {disconnectLoading?'Disconnecting…':'Disconnect Gmail'}
+                    <button className="secondary" onClick={()=>loadPage('emails')}><RefreshCw size={15}/> Refresh Inbox</button>
+                    <button className="secondary" disabled={disconnectLoading} onClick={disconnectGmail}>
+                      <LogOut size={15}/>{disconnectLoading?'Disconnecting…':'Disconnect Gmail'}
                     </button>
                   </div>
                 </div>
-
-                <p className="muted">
-                  AI Office Worker can now access your Gmail messages.
-                </p>
+                <p className="muted">AI Office Worker can now access your Gmail messages.</p>
               </>
             ) : (
               <>
                 <h3>Connect your Gmail</h3>
-                <p className="muted">
-                  Connect your personal Gmail account to allow AI Office Worker to access your emails.
-                </p>
-
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={connectGmail}
-                >
-                  <Mail size={16}/>
-                  {busy?'Connecting…':'Connect Gmail'}
+                <p className="muted">Connect your personal Gmail account to allow AI Office Worker to access your emails.</p>
+                <button className="primary" disabled={busy} onClick={connectGmail}>
+                  <Mail size={16}/>{busy?'Connecting…':'Connect Gmail'}
                 </button>
               </>
             )}
@@ -1107,10 +981,7 @@ export default function App(){
                   <h3>Gmail Inbox</h3>
                   <p className="muted">Your latest emails from Gmail</p>
                 </div>
-
-                <span className="tag">
-                  {data.inbox?.total??0} emails
-                </span>
+                <span className="tag">{data.inbox?.total??0} emails</span>
               </div>
 
               {(data.inbox?.emails||[]).length
@@ -1118,80 +989,39 @@ export default function App(){
                   <div className="email-card" key={email.id}>
                     <div className="email-heading">
                       <div className="mini-icon"><Mail/></div>
-
                       <div className="grow">
-                        <b>{email.subject||'(No subject)'}</b>
-                        <small>From: {email.sender||'Unknown sender'}</small>
-                        <small>{email.date||''}</small>
+                        <b>{safeText(email.subject,'(No subject)')}</b>
+                        <small>From: {safeText(email.sender,'Unknown sender')}</small>
+                        <small>{safeText(email.date)}</small>
                       </div>
                     </div>
 
-                    <p className="email-snippet">
-                      {email.snippet||email.body||'No message preview available.'}
-                    </p>
+                    <p className="email-snippet">{safeText(email.snippet||email.body,'No message preview available.')}</p>
 
-                    <button
-                      className="primary"
-                      disabled={
-                        replyLoadingId===email.id||
-                        sendLoadingId===email.id
-                      }
-                      onClick={()=>generateEmailReply(email.id)}
-                    >
-                      <Sparkles size={16}/>
-                      {replyLoadingId===email.id
-                        ?'Generating reply…'
-                        :'Generate AI Reply'}
+                    <button className="primary" disabled={replyLoadingId===email.id||sendLoadingId===email.id} onClick={()=>generateEmailReply(email.id)}>
+                      <Sparkles size={16}/>{replyLoadingId===email.id?'Generating reply…':'Generate AI Reply'}
                     </button>
 
                     {replyDrafts[email.id]!==undefined&&
                       <div className="reply-box">
                         <div className="panel-head">
                           <h4>AI Reply Draft</h4>
-
-                          <button
-                            className="secondary"
-                            onClick={()=>{
-                              navigator.clipboard?.writeText(replyDrafts[email.id]);
-                              notify('Reply copied');
-                            }}
-                          >
+                          <button className="secondary" onClick={()=>{
+                            navigator.clipboard?.writeText(replyDrafts[email.id]);
+                            notify('Reply copied');
+                          }}>
                             <Copy size={15}/> Copy reply
                           </button>
                         </div>
 
-                        <textarea
-                          rows="7"
-                          className="reply-editor"
-                          value={replyDrafts[email.id]}
-                          onChange={e=>setReplyDrafts(prev=>({
-                            ...prev,
-                            [email.id]:e.target.value
-                          }))}
-                          placeholder="Edit your reply before sending..."
-                        />
+                        <textarea rows="7" className="reply-editor" value={replyDrafts[email.id]} onChange={e=>setReplyDrafts(prev=>({...prev,[email.id]:e.target.value}))} placeholder="Edit your reply before sending..."/>
 
-                        <p className="muted">
-                          Review and edit this reply before sending it from your Gmail account.
-                        </p>
+                        <p className="muted">Review and edit this reply before sending it from your Gmail account.</p>
 
-                        <button
-                          className="primary"
-                          disabled={
-                            sendLoadingId===email.id||
-                            !replyDrafts[email.id]?.trim()
-                          }
-                          onClick={()=>sendEmailReply(email.id)}
-                        >
-                          <Send size={16}/>
-                          {sendLoadingId===email.id
-                            ?'Sending email…'
-                            :'Send Email'}
+                        <button className="primary" disabled={sendLoadingId===email.id||!replyDrafts[email.id]?.trim()} onClick={()=>sendEmailReply(email.id)}>
+                          <Send size={16}/>{sendLoadingId===email.id?'Sending email…':'Send Email'}
                         </button>
-
-                        <p className="muted">
-                          You will be asked to confirm before the email is sent.
-                        </p>
+                        <p className="muted">You will be asked to confirm before the email is sent.</p>
                       </div>
                     }
                   </div>
@@ -1203,65 +1033,34 @@ export default function App(){
 
           <section className="panel">
             <h3>Compose email draft</h3>
-            <p className="muted">
-              Drafts are saved in your workspace. Gmail sending requires your approval.
-            </p>
+            <p className="muted">Drafts are saved in your workspace. Gmail sending requires your approval.</p>
 
             <form onSubmit={saveDraft} className="stack">
-              <input
-                type="email"
-                placeholder="Recipient email"
-                value={draft.recipient}
-                onChange={e=>setDraft({...draft,recipient:e.target.value})}
-              />
-
-              <input
-                placeholder="Subject"
-                value={draft.subject}
-                onChange={e=>setDraft({...draft,subject:e.target.value})}
-              />
-
-              <textarea
-                required
-                rows="5"
-                placeholder="Write your message…"
-                value={draft.body}
-                onChange={e=>setDraft({...draft,body:e.target.value})}
-              />
-
-              <button className="primary">
-                <Plus size={16}/> Save draft
-              </button>
+              <input type="email" placeholder="Recipient email" value={draft.recipient} onChange={e=>setDraft({...draft,recipient:e.target.value})}/>
+              <input placeholder="Subject" value={draft.subject} onChange={e=>setDraft({...draft,subject:e.target.value})}/>
+              <textarea required rows="5" placeholder="Write your message…" value={draft.body} onChange={e=>setDraft({...draft,body:e.target.value})}/>
+              <button className="primary"><Plus size={16}/> Save draft</button>
             </form>
           </section>
 
           <section className="panel">
             <h3>Saved drafts</h3>
-
             {(data.drafts||[]).length
               ?data.drafts.map(d=>(
                 <div className="draft-row" key={d.id}>
                   <div>
-                    <b>{d.subject||'(No subject)'}</b>
-                    <small>
-                      {d.recipient} · {new Date(d.created_at).toLocaleString()}
-                    </small>
-                    <p>{d.body}</p>
+                    <b>{safeText(d.subject,'(No subject)')}</b>
+                    <small>{safeText(d.recipient)} · {d.created_at ? new Date(d.created_at).toLocaleString() : ''}</small>
+                    <p>{safeText(d.body)}</p>
                   </div>
-
-                  <button
-                    className="iconbtn danger"
-                    onClick={async()=>{
-                      try{
-                        await api(`/api/emails/drafts/${d.id}`,{
-                          method:'DELETE'
-                        });
-                        loadPage('emails');
-                      }catch(e){
-                        notify(e.message);
-                      }
-                    }}
-                  >
+                  <button className="iconbtn danger" onClick={async()=>{
+                    try{
+                      await api(`/api/emails/drafts/${d.id}`,{method:'DELETE'});
+                      loadPage('emails');
+                    }catch(e){
+                      notify(e.message);
+                    }
+                  }}>
                     <Trash2/>
                   </button>
                 </div>
@@ -1276,36 +1075,11 @@ export default function App(){
             <h3>Schedule a meeting</h3>
 
             <form className="stack" onSubmit={createMeeting}>
-              <input
-                required
-                placeholder="Meeting title"
-                value={meeting.title}
-                onChange={e=>setMeeting({...meeting,title:e.target.value})}
-              />
-
-              <input
-                required
-                type="datetime-local"
-                value={meeting.starts_at}
-                onChange={e=>setMeeting({...meeting,starts_at:e.target.value})}
-              />
-
-              <input
-                placeholder="Participants (comma separated)"
-                value={meeting.participants}
-                onChange={e=>setMeeting({...meeting,participants:e.target.value})}
-              />
-
-              <textarea
-                rows="3"
-                placeholder="Meeting description"
-                value={meeting.description}
-                onChange={e=>setMeeting({...meeting,description:e.target.value})}
-              />
-
-              <button className="primary">
-                <Plus size={16}/> Save meeting
-              </button>
+              <input required placeholder="Meeting title" value={meeting.title} onChange={e=>setMeeting({...meeting,title:e.target.value})}/>
+              <input required type="datetime-local" value={meeting.starts_at} onChange={e=>setMeeting({...meeting,starts_at:e.target.value})}/>
+              <input placeholder="Participants (comma separated)" value={meeting.participants} onChange={e=>setMeeting({...meeting,participants:e.target.value})}/>
+              <textarea rows="3" placeholder="Meeting description" value={meeting.description} onChange={e=>setMeeting({...meeting,description:e.target.value})}/>
+              <button className="primary"><Plus size={16}/> Save meeting</button>
             </form>
           </section>
 
@@ -1318,26 +1092,24 @@ export default function App(){
                   <div className="mini-icon"><CalendarDays/></div>
 
                   <div className="grow">
-                    <b>{m.title}</b>
+                    <b>{safeText(m.title,'Untitled meeting')}</b>
                     <small>
-                      {new Date(m.starts_at).toLocaleString()} · {m.participants||'No participants added'}
+                      {m.starts_at ? new Date(m.starts_at).toLocaleString() : 'Date not set'}
+                      {' · '}
+                      {formatParticipants(m.participants)}
                     </small>
+                    {m.description&&<small>{safeText(m.description)}</small>}
                   </div>
 
-                  <button
-                    className="iconbtn danger"
-                    onClick={async()=>{
-                      try{
-                        await api(`/api/meetings/${m.id}`,{
-                          method:'DELETE'
-                        });
-                        loadPage('meetings');
-                        refreshDashboardStats();
-                      }catch(e){
-                        notify(e.message);
-                      }
-                    }}
-                  >
+                  <button className="iconbtn danger" onClick={async()=>{
+                    try{
+                      await api(`/api/meetings/${m.id}`,{method:'DELETE'});
+                      loadPage('meetings');
+                      refreshDashboardStats();
+                    }catch(e){
+                      notify(e.message);
+                    }
+                  }}>
                     <Trash2/>
                   </button>
                 </div>
@@ -1350,13 +1122,12 @@ export default function App(){
         {page==='notifications'&&
           <section className="panel">
             <h3>Notifications</h3>
-
             {(data.notifications||[]).map(n=>(
               <div className="notice" key={n.id}>
                 <Bell/>
                 <div>
-                  <b>{n.title}</b>
-                  <p>{n.message}</p>
+                  <b>{safeText(n.title)}</b>
+                  <p>{safeText(n.message)}</p>
                 </div>
               </div>
             ))}
@@ -1366,27 +1137,16 @@ export default function App(){
         {page==='settings'&&
           <section className="panel">
             <h3>Profile settings</h3>
-
             <label className="field-label">
               Username
-              <input
-                value={profileName}
-                onChange={e=>setProfileName(e.target.value)}
-              />
+              <input value={profileName} onChange={e=>setProfileName(e.target.value)}/>
             </label>
-
             <label className="field-label">
               Email
               <input disabled value={user.email}/>
             </label>
-
-            <p className="muted">
-              Account profile editing will be enabled after adding the profile update endpoint.
-            </p>
-
-            <button className="primary" onClick={saveProfile}>
-              <UserRound size={16}/> Save changes
-            </button>
+            <p className="muted">Account profile editing will be enabled after adding the profile update endpoint.</p>
+            <button className="primary" onClick={saveProfile}><UserRound size={16}/> Save changes</button>
           </section>
         }
 
@@ -1401,7 +1161,6 @@ export default function App(){
     </div>
   );
 }
-
 
 function SubscriptionPage({
   subscription,
@@ -1419,7 +1178,7 @@ function SubscriptionPage({
       id:'free',
       title:'Free',
       description:'For individuals getting started.',
-    icon: <Sparkles />,
+      icon:<Sparkles/>,
       features:[
         '10 AI requests per month',
         'Up to 20 tasks',
@@ -1461,45 +1220,30 @@ function SubscriptionPage({
 
   return (
     <div className="subscription-page">
-
       <section className="panel current-plan-panel">
         <div className="panel-head">
           <div>
             <span className="eyebrow">YOUR WORKSPACE PLAN</span>
             <h2>{subscription?.plan_name||'Free'} Plan</h2>
-            <p className="muted">
-              Your current subscription and monthly usage.
-            </p>
+            <p className="muted">Your current subscription and monthly usage.</p>
           </div>
-
-          <div className="current-plan-icon">
-            <Crown size={27}/>
-          </div>
+          <div className="current-plan-icon"><Crown size={27}/></div>
         </div>
 
         <div className="current-plan-details">
           <div>
             <span className="muted">Plan status</span>
-            <b className="status-active">
-              <CheckCircle2 size={15}/>
-              {subscription?.status||'active'}
-            </b>
+            <b className="status-active"><CheckCircle2 size={15}/>{subscription?.status||'active'}</b>
           </div>
-
           <div>
             <span className="muted">Billing cycle</span>
-            <b>
-              {(subscription?.billing_cycle||'monthly').toUpperCase()}
-            </b>
+            <b>{(subscription?.billing_cycle||'monthly').toUpperCase()}</b>
           </div>
-
           <div>
             <span className="muted">Tasks used</span>
             <b>
               {subscription?.tasks_used??0}
-              {subscription?.task_limit===null
-                ?' / Unlimited'
-                :` / ${subscription?.task_limit??20}`}
+              {subscription?.task_limit===null?' / Unlimited':` / ${subscription?.task_limit??20}`}
             </b>
           </div>
         </div>
@@ -1507,43 +1251,26 @@ function SubscriptionPage({
         <div className="usage-item subscription-usage">
           <div className="usage-label">
             <span>Monthly AI requests</span>
-            <b>
-              {subscription?.ai_requests_used??0} / {subscription?.ai_limit??10}
-            </b>
+            <b>{subscription?.ai_requests_used??0} / {subscription?.ai_limit??10}</b>
           </div>
-
-          <UsageBar
-            used={subscription?.ai_requests_used||0}
-            limit={subscription?.ai_limit||10}
-          />
-
-          <small className="muted">
-            {subscription?.ai_remaining??10} AI requests remaining this month
-          </small>
+          <UsageBar used={subscription?.ai_requests_used||0} limit={subscription?.ai_limit||10}/>
+          <small className="muted">{subscription?.ai_remaining??10} AI requests remaining this month</small>
         </div>
 
-        <button
-          className="secondary refresh-subscription"
-          onClick={onRefresh}
-        >
+        <button className="secondary refresh-subscription" onClick={onRefresh}>
           <RefreshCw size={15}/> Refresh subscription
         </button>
       </section>
 
       {pending&&
         <section className="panel pending-upgrade">
-          <div className="pending-icon">
-            <Clock/>
-          </div>
-
+          <div className="pending-icon"><Clock/></div>
           <div>
             <h3>Upgrade request pending</h3>
             <p className="muted">
-              Your request for {pending.plan?.toUpperCase()} ({pending.billing_cycle}) has been submitted.
+              Your request for {safeText(pending.plan).toUpperCase()} ({safeText(pending.billing_cycle)}) has been submitted.
             </p>
-            <small>
-              Request #{pending.id} · Rs. {formatPrice(pending.price_pkr)} · {pending.status}
-            </small>
+            <small>Request #{safeText(pending.id)} · Rs. {formatPrice(pending.price_pkr)} · {safeText(pending.status)}</small>
           </div>
         </section>
       }
@@ -1551,24 +1278,12 @@ function SubscriptionPage({
       <section className="pricing-heading">
         <span className="eyebrow">SIMPLE, TRANSPARENT PRICING</span>
         <h2>Choose the right plan for your work</h2>
-        <p className="muted">
-          Start free and upgrade as your workspace grows.
-        </p>
+        <p className="muted">Start free and upgrade as your workspace grows.</p>
 
         <div className="billing-toggle">
-          <button
-            className={billingCycle==='monthly'?'active':''}
-            onClick={()=>setBillingCycle('monthly')}
-          >
-            Monthly
-          </button>
-
-          <button
-            className={billingCycle==='yearly'?'active':''}
-            onClick={()=>setBillingCycle('yearly')}
-          >
-            Yearly
-            <span>Save more</span>
+          <button className={billingCycle==='monthly'?'active':''} onClick={()=>setBillingCycle('monthly')}>Monthly</button>
+          <button className={billingCycle==='yearly'?'active':''} onClick={()=>setBillingCycle('yearly')}>
+            Yearly <span>Save more</span>
           </button>
         </div>
       </section>
@@ -1581,27 +1296,17 @@ function SubscriptionPage({
           const isPending=pending?.plan===item.id;
 
           return (
-            <section
-              className={`pricing-card ${item.popular?'popular':''} ${isCurrent?'current':''}`}
-              key={item.id}
-            >
-              {item.popular&&
-                <div className="popular-label">MOST POPULAR</div>
-              }
+            <section className={`pricing-card ${item.popular?'popular':''} ${isCurrent?'current':''}`} key={item.id}>
+              {item.popular&&<div className="popular-label">MOST POPULAR</div>}
 
               <div className="pricing-card-top">
-                <div className="pricing-icon">
-                  {item.icon}
-                </div>
-
+                <div className="pricing-icon">{item.icon}</div>
                 <h3>{item.title}</h3>
                 <p className="muted">{item.description}</p>
               </div>
 
               <div className="price">
-                <strong>
-                  Rs. {formatPrice(price)}
-                </strong>
+                <strong>Rs. {formatPrice(price)}</strong>
                 <span>/{billingCycle==='monthly'?'month':'year'}</span>
               </div>
 
@@ -1618,22 +1323,12 @@ function SubscriptionPage({
 
               <div className="pricing-action">
                 {isCurrent?(
-                  <button className="secondary wide" disabled>
-                    <Check size={16}/> Current plan
-                  </button>
+                  <button className="secondary wide" disabled><Check size={16}/> Current plan</button>
                 ):isPending?(
-                  <button className="secondary wide" disabled>
-                    <Clock size={16}/> Request pending
-                  </button>
+                  <button className="secondary wide" disabled><Clock size={16}/> Request pending</button>
                 ):(
-                  <button
-                    className={item.popular?'primary wide':'secondary wide'}
-                    disabled={!!upgradeLoading}
-                    onClick={()=>onUpgrade(item.id)}
-                  >
-                    {upgradeLoading===item.id
-                      ?'Submitting…'
-                      :`Choose ${item.title}`}
+                  <button className={item.popular?'primary wide':'secondary wide'} disabled={!!upgradeLoading} onClick={()=>onUpgrade(item.id)}>
+                    {upgradeLoading===item.id?'Submitting…':`Choose ${item.title}`}
                   </button>
                 )}
               </div>
@@ -1655,54 +1350,42 @@ function SubscriptionPage({
   );
 }
 
-
 function UsageBar({used,limit}){
-  const percentage=limit>0
-    ?Math.min(100,(used/limit)*100)
-    :0;
+  const percentage=limit>0?Math.min(100,(used/limit)*100):0;
 
   return (
     <div className="usage-track">
-      <div
-        className="usage-fill"
-        style={{width:`${percentage}%`}}
-      />
+      <div className="usage-fill" style={{width:`${percentage}%`}}/>
     </div>
   );
 }
-
 
 function Stat({label,value,icon}){
   return (
     <div className="stat">
       <div>
         <span>{label}</span>
-        <strong>{value}</strong>
+        <strong>{safeText(value, '0')}</strong>
         <small>Workspace overview</small>
       </div>
-
       <div className="stat-icon">{icon}</div>
     </div>
   );
 }
 
-
 function TaskRow({task,onToggle,onDelete}){
   return (
     <div className="task-row">
-      <button
-        className={`tick ${task.completed?'checked':''}`}
-        onClick={()=>onToggle(task)}
-      >
+      <button className={`tick ${task.completed?'checked':''}`} onClick={()=>onToggle(task)}>
         {task.completed&&<Check size={14}/>}
       </button>
 
       <div className="grow">
-        <b className={task.completed?'strike':''}>
-          {task.title}
-        </b>
+        <b className={task.completed?'strike':''}>{safeText(task.title,'Untitled task')}</b>
         <small>
-          {task.description||task.due_date||'No description'} · {task.priority} priority
+          {safeText(task.description||task.due_date,'No description')}
+          {' · '}
+          {safeText(task.priority,'Normal')} priority
         </small>
       </div>
 
@@ -1710,17 +1393,12 @@ function TaskRow({task,onToggle,onDelete}){
         {task.completed?'Completed':'Pending'}
       </span>
 
-      <button
-        className="iconbtn danger"
-        onClick={()=>onDelete(task.id)}
-        title="Delete task"
-      >
+      <button className="iconbtn danger" onClick={()=>onDelete(task.id)} title="Delete task">
         <Trash2 size={16}/>
       </button>
     </div>
   );
 }
-
 
 function Empty({text}){
   return <div className="empty">{text}</div>;
